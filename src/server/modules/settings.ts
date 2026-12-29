@@ -1,4 +1,5 @@
 import { db } from "../db";
+import { PRIVACY, REFUNDS, TERMS } from "../legal/defaults";
 
 /** Platform settings with typed defaults. Stored as JSON rows in PlatformSetting. */
 export const SETTING_DEFAULTS = {
@@ -15,9 +16,9 @@ export const SETTING_DEFAULTS = {
   "provider.requireIdDocument": true,
   "seo.title": "Muv — Book trusted beauty professionals near you",
   "seo.description": "Discover and book verified makeup artists, barbers, stylists, nail and lash technicians near you.",
-  "legal.terms": "",
-  "legal.privacy": "",
-  "legal.refundPolicy": "Bookings cancelled at least 24 hours before the appointment are refunded in full. Late cancellations may be non-refundable.",
+  "legal.terms": TERMS,
+  "legal.privacy": PRIVACY,
+  "legal.refundPolicy": REFUNDS,
 };
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
 

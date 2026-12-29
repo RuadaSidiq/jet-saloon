@@ -229,3 +229,35 @@ export async function reviewResponseAction(_: ActionResult | null, fd: FormData)
     return { ok: true, message: "Response posted." };
   });
 }
+
+/** Provider-funded promo codes: the discount comes out of the provider's earnings, never the platform's. */
+export async function providerCouponAction(_: ActionResult | null, fd: FormData) {
+  return run(async () => {
+    const { provider } = await requireProvider();
+    if (provider.status !== "APPROVED") return { ok: false, error: "Promo codes are available once your profile is approved" };
+    if (str(fd, "toggle")) {
+      const c = await db.coupon.findFirst({ where: { id: str(fd, "toggle"), providerId: provider.id } });
+      if (c) await db.coupon.update({ where: { id: c.id }, data: { active: !c.active } });
+      return;
+    }
+    const code = str(fd, "code").toUpperCase();
+    if (!/^[A-Z0-9_-]{4,20}$/.test(code)) return { ok: false, error: "Use 4–20 letters, numbers, - or _" };
+    if (await db.coupon.findUnique({ where: { code } })) return { ok: false, error: "That code is taken — try another" };
+    if ((await db.coupon.count({ where: { providerId: provider.id, active: true } })) >= 10) return { ok: false, error: "You can have up to 10 active codes" };
+    const kind = str(fd, "kind") === "FIXED" ? "FIXED" : "PERCENT";
+    const cur = await db.currency.findFirstOrThrow({ where: { countries: { some: { id: provider.countryId } } } });
+    let value: number;
+    if (kind === "PERCENT") { const pct = Number(str(fd, "value")); if (!(pct >= 1 && pct <= 50)) return { ok: false, error: "Percentage must be between 1 and 50" }; value = Math.round(pct * 100); }
+    else { try { value = toMinor(str(fd, "value"), cur.minorUnits); } catch { return { ok: false, error: "Enter a valid amount" }; } if (value <= 0) return { ok: false, error: "Enter a valid amount" }; }
+    const endsAt = str(fd, "endsAt") ? new Date(str(fd, "endsAt") + "T23:59:59Z") : null;
+    if (endsAt && endsAt < new Date()) return { ok: false, error: "The end date is in the past" };
+    await db.coupon.create({
+      data: {
+        code, kind, value, currency: kind === "FIXED" ? cur.code : null, providerId: provider.id, fundedBy: "PROVIDER", countryId: provider.countryId,
+        description: str(fd, "description") || null, maxRedemptions: str(fd, "maxRedemptions") ? Math.max(1, Number(str(fd, "maxRedemptions"))) : null,
+        perUserLimit: 1, startsAt: new Date(), endsAt,
+      },
+    });
+    return { ok: true, message: `Code ${code} is live. Share it with your clients.` };
+  });
+}

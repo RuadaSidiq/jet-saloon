@@ -14,6 +14,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  images: { formats: ["image/avif", "image/webp"], localPatterns: [{ pathname: "/images/**" }, { pathname: "/api/files/public/**" }], minimumCacheTTL: 2678400 },
   devIndicators: false, // hide the Next.js dev badge (development only)
   experimental: { serverActions: { bodySizeLimit: "4.5mb" } }, // matches Vercel request limit; files validated server-side
   async headers() {

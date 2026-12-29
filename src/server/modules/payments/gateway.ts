@@ -19,7 +19,7 @@ export interface PaymentGateway {
   initialize(i: { reference: string; amountMinor: number; minorUnits: number; currency: string; email: string; callbackUrl: string; metadata: Record<string, string> }): Promise<{ authorizationUrl: string }>;
   verify(reference: string, minorUnits: number): Promise<VerifyResult>;
   verifyWebhookSignature(rawBody: string, headers: Headers): boolean;
-  parseWebhook(rawBody: string): { eventKey: string; eventType: string; reference?: string; refundReference?: string; refundStatus?: "completed" | "failed" };
+  parseWebhook(rawBody: string): { eventKey: string; eventType: string; reference?: string; refundReference?: string; refundStatus?: "completed" | "failed"; transferReference?: string; transferStatus?: "success" | "failed"; transferReason?: string };
   refund(r: { reference: string; gatewayTxId?: string | null; amountMinor: number; minorUnits: number; currency: string }): Promise<{ gatewayRef: string; status: "processing" | "completed" }>;
 }
 

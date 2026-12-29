@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarClock, Search, ShieldCheck, Smartphone, Sparkles, Star, Wallet } from "lucide-react";
 import { db } from "@/server/db";
@@ -5,6 +6,8 @@ import { searchProviders } from "@/server/modules/search";
 import { ProviderCard } from "@/components/site/provider-card";
 import { Newsletter } from "@/components/site/newsletter";
 import { HeroVisual } from "@/components/site/hero-visual";
+import { JsonLd } from "@/components/site/json-ld";
+import { appUrl } from "@/server/app-url";
 import { Stars, btn } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +39,8 @@ export default async function Home() {
 
   return (
     <>
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "WebSite", name: "Muv", url: appUrl(), potentialAction: { "@type": "SearchAction", target: `${appUrl()}/search?q={search_term_string}`, "query-input": "required name=search_term_string" } }} />
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "Organization", name: "Muv", url: appUrl(), logo: `${appUrl()}/brand/muv-mark.svg` }} />
       {/* ── Hero ── */}
       <section className="relative overflow-hidden">
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-24 lg:pt-16">
@@ -75,10 +80,7 @@ export default async function Home() {
             return (
               <Link key={c.id} href={`/search?category=${c.slug}`} className="glass glass-hover group flex flex-col rounded-3xl p-2.5">
                 <span className="relative block aspect-[4/3] overflow-hidden rounded-2xl bg-brand-soft">
-                  {img && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
-                  )}
+                  {img && <Image src={img} alt="" fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 300px" className="object-cover transition duration-500 group-hover:scale-[1.04]" />}
                 </span>
                 <span className="px-2 pb-1.5 pt-3">
                   <span className="flex items-center justify-between gap-2">

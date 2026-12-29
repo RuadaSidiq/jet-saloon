@@ -9,6 +9,7 @@ import { createReview, reportReview } from "@/server/modules/reviews";
 import { sendMessage } from "@/server/modules/messaging";
 import { openTicket, replyTicket } from "@/server/modules/support";
 import { rateLimit } from "@/server/ratelimit";
+import { saveFile } from "@/server/storage";
 import { run, str } from "./_run";
 
 const bookingSchema = z.object({
@@ -73,7 +74,10 @@ export async function reviewAction(_: ActionResult | null, fd: FormData) {
   return run(async () => {
     const u = await requireUser();
     await rateLimit(`review:${u.id}`, 10, 3600);
-    await createReview(u.id, str(fd, "ref"), Number(fd.get("rating")), str(fd, "comment"));
+    const photos = fd.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 4);
+    const urls: string[] = [];
+    for (const f of photos) urls.push((await saveFile(f, "public", ["image"])).url!);
+    await createReview(u.id, str(fd, "ref"), Number(fd.get("rating")), str(fd, "comment"), urls);
     return { ok: true, message: "Thanks for your review!" };
   });
 }
@@ -89,7 +93,9 @@ export async function reportReviewAction(_: ActionResult | null, fd: FormData) {
 export async function messageAction(_: ActionResult | null, fd: FormData) {
   return run(async () => {
     const u = await requireUser();
-    await sendMessage(str(fd, "ref"), u.id, str(fd, "body"));
+    const file = fd.get("image");
+    const attachment = file instanceof File && file.size > 0 ? (await saveFile(file, "public", ["image"])).url ?? undefined : undefined;
+    await sendMessage(str(fd, "ref"), u.id, str(fd, "body"), attachment);
   });
 }
 

@@ -131,6 +131,10 @@ export async function handleWebhook(gatewayKey: string, rawBody: string, headers
   }
   try {
     if (parsed.reference && (await db.payment.findUnique({ where: { reference: parsed.reference } }))) await confirmPayment(parsed.reference);
+    if (parsed.transferReference && parsed.transferStatus) {
+      const { settleTransferFromWebhook } = await import("./transfers");
+      await settleTransferFromWebhook(parsed.transferReference, parsed.transferStatus, parsed.transferReason);
+    }
     if (parsed.refundReference && parsed.refundStatus) {
       const { settleRefundFromGateway } = await import("../refunds");
       await settleRefundFromGateway(parsed.refundReference, parsed.refundStatus);

@@ -35,10 +35,12 @@ async function main() {
     Central: { "Cape Coast": ["Abura", "Pedu"] },
     Northern: { Tamale: ["Lamashegu", "Vittin"] },
   };
+  const COORDS: Record<string, [number, number]> = { Accra: [5.6037, -0.187], Tema: [5.6698, -0.0166], Kumasi: [6.6885, -1.6244], Takoradi: [4.8845, -1.7554], "Cape Coast": [5.1053, -1.2466], Tamale: [9.4008, -0.8393] };
   for (const [region, cities] of Object.entries(geo)) {
     const r = await db.region.upsert({ where: { countryId_name: { countryId: gh.id, name: region } }, update: {}, create: { countryId: gh.id, name: region } });
     for (const [city, hoods] of Object.entries(cities)) {
-      const c = await db.city.upsert({ where: { countryId_slug: { countryId: gh.id, slug: slug(city) } }, update: {}, create: { countryId: gh.id, regionId: r.id, name: city, slug: slug(city) } });
+      const [latitude, longitude] = COORDS[city] ?? [null, null];
+      const c = await db.city.upsert({ where: { countryId_slug: { countryId: gh.id, slug: slug(city) } }, update: { latitude, longitude }, create: { countryId: gh.id, regionId: r.id, name: city, slug: slug(city), latitude, longitude } });
       for (const h of hoods) await db.neighbourhood.upsert({ where: { cityId_slug: { cityId: c.id, slug: slug(h) } }, update: {}, create: { cityId: c.id, name: h, slug: slug(h) } });
     }
   }
