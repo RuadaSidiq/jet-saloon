@@ -244,7 +244,23 @@ export async function completeAppointment(ref: string, providerUserId: string) {
   await db.$transaction(async (tx) => {
     await transition(tx, b, "COMPLETED", providerUserId, undefined, { completedAt: new Date() });
     await notify(b.customerId, "booking.completed", "How was your appointment?", `Your appointment with ${b.providerNameSnapshot} is complete. Leave a review to help others.`, `/account/bookings/${b.reference}`, tx);
+    await rewardReferrer(tx, b.customerId, b.provider.countryId);
   });
+}
+
+/**
+ * Referral reward: when a referred customer completes their FIRST appointment, the referrer receives a
+ * one-time, platform-funded 10% code (max 50.00 in the local currency, 90 days). Granted once per referee.
+ */
+export async function rewardReferrer(tx: Tx, customerId: string, countryId: string) {
+  const c = await tx.user.findUnique({ where: { id: customerId }, select: { referredById: true, name: true } });
+  if (!c?.referredById) return;
+  if ((await tx.booking.count({ where: { customerId, status: "COMPLETED" } })) !== 1) return;
+  const marker = `referral-reward:${customerId}`;
+  if (await tx.coupon.findFirst({ where: { description: marker } })) return;
+  const code = `REF-${reference("X").slice(2, 10)}`;
+  await tx.coupon.create({ data: { code, kind: "PERCENT", value: 1000, maxDiscountMinor: 5000, countryId, fundedBy: "PLATFORM", maxRedemptions: 1, perUserLimit: 1, startsAt: new Date(), endsAt: new Date(Date.now() + 90 * 864e5), description: marker } });
+  await notify(c.referredById, "platform.announcement", "You earned a reward", `${c.name.split(" ")[0]} completed their first booking. Here's 10% off your next one: ${code} (valid 90 days).`, "/search", tx);
 }
 
 export async function markNoShow(ref: string, providerUserId: string) {

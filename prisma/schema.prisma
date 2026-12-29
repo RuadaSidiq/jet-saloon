@@ -63,6 +63,8 @@ model City {
   region         Region?         @relation(fields: [regionId], references: [id])
   name           String
   slug           String
+  latitude       Float? // city centre, used for "near me" when a provider hasn't set exact coordinates
+  longitude      Float?
   active         Boolean         @default(true)
   neighbourhoods Neighbourhood[]
   users          User[]
@@ -382,6 +384,7 @@ model PayoutMethod {
   accountNumberLast4 String
   isDefault         Boolean         @default(true)
   verifiedAt        DateTime?
+  gatewayRecipientCode String? // e.g. Paystack transfer recipient, created on first automatic payout
   createdAt         DateTime        @default(now())
   payouts           Payout[]
 }

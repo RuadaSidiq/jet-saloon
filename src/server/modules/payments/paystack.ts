@@ -35,8 +35,11 @@ export const paystack: PaymentGateway = {
   },
 
   parseWebhook(rawBody) {
-    const e = JSON.parse(rawBody) as { event: string; data: { id?: number; reference?: string; transaction_reference?: string; status?: string } };
+    const e = JSON.parse(rawBody) as { event: string; data: { id?: number; reference?: string; transaction_reference?: string; status?: string; reason?: string } };
     const eventKey = e.data?.id ? `${e.event}:${e.data.id}` : sha256(rawBody);
+    if (e.event.startsWith("transfer.")) {
+      return { eventKey, eventType: e.event, transferReference: e.data.reference, transferStatus: e.event === "transfer.success" ? "success" : "failed", transferReason: e.data.reason };
+    }
     if (e.event.startsWith("refund.")) {
       return { eventKey, eventType: e.event, refundReference: e.data.transaction_reference, refundStatus: e.event === "refund.processed" ? "completed" : e.event === "refund.failed" ? "failed" : undefined };
     }

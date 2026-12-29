@@ -6,6 +6,8 @@ import { currentUser } from "@/server/auth/session";
 import { money } from "@/lib/format";
 import { Badge, Card, Stars, btn } from "@/components/ui";
 import { FavouriteButton } from "@/components/site/favourite-button";
+import { JsonLd } from "@/components/site/json-ld";
+import { appUrl } from "@/server/app-url";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -27,7 +29,14 @@ async function load(slug: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = await load((await params).slug);
-  return p ? { title: `${p.businessName} — ${p.categories.map((c) => c.category.name).join(", ")} in ${p.city?.name ?? ""}`, description: p.bio?.slice(0, 155) } : { title: "Not found" };
+  if (!p) return { title: "Not found" };
+  const title = `${p.businessName} — ${p.categories.map((c) => c.category.name).join(", ")} in ${p.city?.name ?? "Ghana"}`;
+  const image = p.portfolio[0]?.url ?? "/og.png";
+  return {
+    title, description: p.bio?.slice(0, 155), alternates: { canonical: `/provider/${p.slug}` },
+    openGraph: { type: "profile", title, description: p.bio?.slice(0, 155) ?? undefined, images: [{ url: image }] },
+    ...(p.isSample ? { robots: { index: false, follow: true } } : {}),
+  };
 }
 
 export default async function ProviderPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -48,8 +57,16 @@ export default async function ProviderPage({ params }: { params: Promise<{ slug:
   for (const s of p.staff) for (const w of s.workingHours) hours.set(w.weekday, [...(hours.get(w.weekday) ?? []), `${hm(w.startMinute)}–${hm(w.endMinute)}`]);
   const cur = p.country.currency;
 
+  const from = p.services.reduce((m, s) => Math.min(m, s.promoPriceMinor ?? s.priceMinor), Infinity);
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      {!p.isSample && <JsonLd data={{
+        "@context": "https://schema.org", "@type": "BeautySalon", name: p.businessName, description: p.bio ?? undefined,
+        url: `${appUrl()}/provider/${p.slug}`, image: p.portfolio.map((m) => (m.url.startsWith("http") ? m.url : appUrl() + m.url)).slice(0, 5),
+        address: { "@type": "PostalAddress", addressLocality: p.city?.name, addressRegion: p.neighbourhood?.name, addressCountry: p.country.code },
+        ...(Number.isFinite(from) ? { priceRange: `From ${money(from, cur)}` } : {}),
+        ...(p.ratingCount > 0 ? { aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingAvg, reviewCount: p.ratingCount } } : {}),
+      }} />}
       <div className="flex flex-col gap-6 md:flex-row md:items-center">
         {p.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -110,6 +127,10 @@ export default async function ProviderPage({ params }: { params: Promise<{ slug:
                   <li key={r.id}>
                     <div className="flex items-center gap-2 text-sm"><Stars value={r.rating} /><span className="font-medium">{r.customer.name.split(" ")[0]}</span><span className="text-xs text-muted">{r.createdAt.toLocaleDateString("en-GB", { dateStyle: "medium" })}</span><Badge tone="ok">Verified booking</Badge></div>
                     {r.comment && <p className="mt-1.5 text-sm">{r.comment}</p>}
+                    {r.photoUrls.length > 0 && <div className="mt-2 flex gap-2">{r.photoUrls.map((u) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="Customer photo" className="size-20 rounded-xl object-cover" loading="lazy" /></a>
+                    ))}</div>}
                     {r.providerResponse && <p className="mt-2 border-l-2 border-brand-soft pl-3 text-sm text-muted"><span className="font-medium text-ink">Response: </span>{r.providerResponse}</p>}
                   </li>
                 ))}

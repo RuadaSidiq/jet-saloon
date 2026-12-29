@@ -2,10 +2,21 @@ import type { Metadata } from "next";
 import { db } from "@/server/db";
 import { searchProviders, type SearchParams } from "@/server/modules/search";
 import { toMinor } from "@/server/money";
+import { Suspense } from "react";
 import { ProviderCard } from "@/components/site/provider-card";
+import { NearMeButton } from "@/components/site/near-me";
 import { Empty, Pagination, btn, inputCls } from "@/components/ui";
 
-export const metadata: Metadata = { title: "Find beauty professionals" };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const sp = await searchParams;
+  const [cat, city] = await Promise.all([
+    sp.category ? db.category.findUnique({ where: { slug: sp.category }, select: { name: true } }) : null,
+    sp.city ? db.city.findFirst({ where: { slug: sp.city }, select: { name: true } }) : null,
+  ]);
+  const what = cat?.name ?? "Beauty professionals";
+  const where = city?.name ?? "Ghana";
+  return { title: `${what} in ${where}`, description: `Compare and book verified ${what.toLowerCase()} in ${where}. See their work, real availability and prices, and pay securely with Mobile Money or card.`, alternates: { canonical: `/search${sp.category ? `?category=${sp.category}` : sp.city ? `?city=${sp.city}` : ""}` } };
+}
 
 type SP = Record<string, string | undefined>;
 
@@ -59,8 +70,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       </form>
 
       <div className="mt-8 flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold">{heading}</h1>
-        <p className="text-sm text-muted tabular">{res.total} {res.total === 1 ? "professional" : "professionals"}</p>
+        <div className="flex flex-wrap items-center gap-3"><h1 className="text-lg font-semibold">{heading}</h1><Suspense><NearMeButton /></Suspense></div>
+        <p className="text-sm text-muted tabular">{res.total} {res.total === 1 ? "professional" : "professionals"}{params.lat != null && " · nearest first"}</p>
       </div>
       {res.results.length === 0 ? (
         <div className="mt-6"><Empty title="No professionals match yet" body="Try a broader search, another city, or remove some filters." /></div>

@@ -55,10 +55,12 @@ export async function searchProviders(p: SearchParams) {
     : p.sort === "newest" ? [{ approvedAt: "desc" }]
     : [{ featured: "desc" }, { ratingAvg: "desc" }, { ratingCount: "desc" }];
 
+  const near = p.lat != null && p.lng != null && Number.isFinite(p.lat) && Number.isFinite(p.lng);
   const [total, rows] = await Promise.all([
     db.providerProfile.count({ where }),
     db.providerProfile.findMany({
-      where, orderBy, skip: (page - 1) * PAGE, take: PAGE,
+      // "near me": rank the whole match set by distance (bounded), then paginate in memory
+      where, orderBy, skip: near ? 0 : (page - 1) * PAGE, take: near ? 300 : PAGE,
       include: {
         city: true, neighbourhood: true, country: { include: { currency: true } },
         categories: { include: { category: true } },
@@ -75,15 +77,24 @@ export async function searchProviders(p: SearchParams) {
     categories: r.categories.map((c) => c.category.name),
     fromPriceMinor: r.services[0]?.promoPriceMinor ?? r.services[0]?.priceMinor ?? null, currency: r.country.currency,
     openDays: [...new Set(r.staff.flatMap((s) => s.workingHours.map((w) => w.weekday)))].sort(),
-    latitude: r.latitude, longitude: r.longitude,
+    latitude: r.latitude ?? r.city?.latitude ?? null, longitude: r.longitude ?? r.city?.longitude ?? null,
+    distanceKm: null as number | null,
   }));
   if (p.sort === "price_low") results = results.sort((a, b) => (a.fromPriceMinor ?? 0) - (b.fromPriceMinor ?? 0));
   if (p.sort === "price_high") results = results.sort((a, b) => (b.fromPriceMinor ?? 0) - (a.fromPriceMinor ?? 0));
-  if (p.lat != null && p.lng != null) {
-    const dist = (r: { latitude: number | null; longitude: number | null }) => r.latitude == null ? 1e9 : Math.hypot(r.latitude - p.lat!, (r.longitude! - p.lng!) * Math.cos((p.lat! * Math.PI) / 180));
-    results = results.sort((a, b) => dist(a) - dist(b));
+  if (near) {
+    for (const r of results) if (r.latitude != null && r.longitude != null) r.distanceKm = Math.round(haversineKm(p.lat!, p.lng!, r.latitude, r.longitude) * 10) / 10;
+    results = results.sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9)).slice((page - 1) * PAGE, page * PAGE);
   }
   return { total, page, pages: Math.max(1, Math.ceil(total / PAGE)), results };
+}
+
+/** Great-circle distance in kilometres. */
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const R = 6371, rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 export type ProviderCard = Awaited<ReturnType<typeof searchProviders>>["results"][number];

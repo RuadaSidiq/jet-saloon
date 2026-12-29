@@ -334,3 +334,12 @@ export async function adminUserAction(_: ActionResult | null, fd: FormData) {
     return { ok: true, message: "Administrator access updated." };
   });
 }
+
+export async function sendPayoutAction(_: ActionResult | null, fd: FormData) {
+  return run(async () => {
+    const admin = await requirePermission("finance.payouts");
+    const { sendPayoutViaPaystack } = await import("@/server/modules/payments/transfers");
+    const status = await sendPayoutViaPaystack(str(fd, "payoutId"), admin.id);
+    return { ok: true, message: status === "success" ? "Sent and confirmed by Paystack." : "Sent to Paystack — it will be marked paid when Paystack confirms." };
+  });
+}

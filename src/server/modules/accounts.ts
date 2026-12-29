@@ -89,7 +89,8 @@ export async function resetPassword(token: string, password: string) {
 
 export async function changePassword(userId: string, current: string, next: string) {
   const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
-  if (!(await verifyPassword(current, u.passwordHash))) throw new AppError("BAD_CREDENTIALS", "Your current password is incorrect");
+  // accounts created with Google have no password yet ("!" marker): they may set a first one
+  if (!u.passwordHash.startsWith("!") && !(await verifyPassword(current, u.passwordHash))) throw new AppError("BAD_CREDENTIALS", "Your current password is incorrect");
   if (!isStrongEnough(next)) throw new AppError("WEAK", "Use at least 8 characters, including a letter and a number");
   await db.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
   const { destroyOtherSessions } = await import("../auth/session");
@@ -107,4 +108,30 @@ export async function normalisePhone(raw: string, countryId: string) {
   if (digits.startsWith("0")) digits = digits.slice(1);
   if (!new RegExp(`^${c.phonePattern}$`).test(digits)) throw new AppError("PHONE", `Enter a valid ${c.name} phone number`);
   return `+${cc}${digits}`;
+}
+
+/** Phone verification: a 6-digit code by SMS, hashed with the user id, 10-minute expiry, rate limited. */
+export async function sendPhoneCode(userId: string) {
+  const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!u.phone) throw new AppError("PHONE", "Add a phone number first");
+  if (u.phoneVerifiedAt) throw new AppError("PHONE", "Your phone number is already verified");
+  await rateLimit(`phone-code:${userId}`, 3, 3600);
+  const { randomInt } = await import("crypto");
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await db.verificationToken.updateMany({ where: { userId, type: "PHONE_VERIFY", usedAt: null }, data: { usedAt: new Date() } });
+  await db.verificationToken.create({ data: { userId, type: "PHONE_VERIFY", tokenHash: sha256(`${userId}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) } });
+  const { sendSms } = await import("../notify/channels");
+  await sendSms(u.phone, `Your Muv verification code is ${code}. It expires in 10 minutes. Never share this code.`);
+}
+
+export async function verifyPhoneCode(userId: string, code: string) {
+  await rateLimit(`phone-verify:${userId}`, 5, 900);
+  const clean = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(clean)) throw new AppError("CODE", "Enter the 6-digit code");
+  const t = await db.verificationToken.findUnique({ where: { tokenHash: sha256(`${userId}:${clean}`) } });
+  if (!t || t.userId !== userId || t.type !== "PHONE_VERIFY" || t.usedAt || t.expiresAt < new Date()) throw new AppError("CODE", "That code is incorrect or has expired");
+  await db.$transaction([
+    db.verificationToken.update({ where: { id: t.id }, data: { usedAt: new Date() } }),
+    db.user.update({ where: { id: userId }, data: { phoneVerifiedAt: new Date() } }),
+  ]);
 }

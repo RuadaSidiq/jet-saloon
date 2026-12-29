@@ -2,7 +2,7 @@
 import type { ActionResult } from "@/server/errors";
 import { requireUser } from "@/server/auth/guards";
 import { db } from "@/server/db";
-import { changePassword, normalisePhone } from "@/server/modules/accounts";
+import { changePassword, normalisePhone, sendPhoneCode, verifyPhoneCode } from "@/server/modules/accounts";
 import { saveFile } from "@/server/storage";
 import { bool, run, str } from "./_run";
 
@@ -67,5 +67,21 @@ export async function newsletterAction(_: ActionResult | null, fd: FormData) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: "Enter a valid email" };
     await db.newsletterSubscriber.upsert({ where: { email }, update: {}, create: { email } });
     return { ok: true, message: "You're subscribed." };
+  });
+}
+
+export async function sendPhoneCodeAction() {
+  return run(async () => {
+    const u = await requireUser();
+    await sendPhoneCode(u.id);
+    return { ok: true, message: "Code sent by SMS." };
+  });
+}
+
+export async function verifyPhoneAction(_: ActionResult | null, fd: FormData) {
+  return run(async () => {
+    const u = await requireUser();
+    await verifyPhoneCode(u.id, str(fd, "code"));
+    return { ok: true, message: "Phone number verified." };
   });
 }

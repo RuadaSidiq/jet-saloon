@@ -29,7 +29,7 @@ export async function requestPayout(providerId: string, a: { amountMinor: number
 }
 
 /** Admin actions on a payout. Separate permission (finance.payouts). */
-export async function decidePayout(payoutId: string, actorId: string, action: "approve" | "paid" | "failed" | "reject", detail?: string) {
+export async function decidePayout(payoutId: string, actorId: string | null, action: "approve" | "paid" | "failed" | "reject", detail?: string) {
   const p = await db.payout.findUnique({ where: { id: payoutId }, include: { provider: true } });
   if (!p) throw notFound("Payout");
   const allowed: Record<string, string[]> = { approve: ["REQUESTED"], paid: ["APPROVED", "PROCESSING"], failed: ["APPROVED", "PROCESSING"], reject: ["REQUESTED", "APPROVED"] };
@@ -45,12 +45,12 @@ export async function decidePayout(payoutId: string, actorId: string, action: "a
     if (action === "paid") {
       const { platformAccount } = await import("./ledger");
       const clearing = await platformAccount(tx, "gateway_clearing", p.currency);
-      await post(tx, { type: "PAYOUT_PAID", idempotencyKey: `payout:paid:${p.id}`, currency: p.currency, payoutId: p.id, createdById: actorId, memo: detail, legs: [{ accountId: reserved.id, amountMinor: p.amountMinor }, { accountId: clearing.id, amountMinor: -p.amountMinor }] });
+      await post(tx, { type: "PAYOUT_PAID", idempotencyKey: `payout:paid:${p.id}`, currency: p.currency, payoutId: p.id, createdById: actorId ?? undefined, memo: detail, legs: [{ accountId: reserved.id, amountMinor: p.amountMinor }, { accountId: clearing.id, amountMinor: -p.amountMinor }] });
       await notify(p.provider.userId, "payout.completed", "Withdrawal sent", `Withdrawal ${p.reference} has been paid.`, "/business/earnings", tx);
     }
     if (action === "failed" || action === "reject") {
       const available = await providerAccount(tx, p.providerId, "available", p.currency);
-      await post(tx, { type: "PAYOUT_REVERSED", idempotencyKey: `payout:reverse:${p.id}`, currency: p.currency, payoutId: p.id, createdById: actorId, memo: detail, legs: [{ accountId: reserved.id, amountMinor: p.amountMinor }, { accountId: available.id, amountMinor: -p.amountMinor }] });
+      await post(tx, { type: "PAYOUT_REVERSED", idempotencyKey: `payout:reverse:${p.id}`, currency: p.currency, payoutId: p.id, createdById: actorId ?? undefined, memo: detail, legs: [{ accountId: reserved.id, amountMinor: p.amountMinor }, { accountId: available.id, amountMinor: -p.amountMinor }] });
       await notify(p.provider.userId, "payout.failed", action === "reject" ? "Withdrawal declined" : "Withdrawal failed", `Withdrawal ${p.reference}: ${detail}. The amount has been returned to your available balance.`, "/business/earnings", tx);
     }
   });
